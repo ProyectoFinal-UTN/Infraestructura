@@ -1,6 +1,5 @@
 import { expect, test } from "../soporte/fixtures.js";
-import { escenarioDeDetalle } from "../soporte/detalleKpis.js";
-import { leerKpisViaApi } from "../soporte/kpis.js";
+import { escenarioDeKpis, leerKpisViaApi } from "../soporte/kpis.js";
 import { venderViaApi } from "../soporte/alertas.js";
 import { PanelDeKpis } from "./soporte/kpis.js";
 import { DetalleDeKpi, RECONCILIAN_POR_FILAS } from "./soporte/detalleDeKpi.js";
@@ -40,7 +39,7 @@ test.describe("HU-24 — Detalle de un indicador", () => {
     page,
     api,
   }) => {
-    await escenarioDeDetalle(api);
+    await escenarioDeKpis(api);
 
     const panel = new PanelDeKpis(page);
     const detalle = new DetalleDeKpi(page);
@@ -82,7 +81,7 @@ test.describe("HU-24 — Detalle de un indicador", () => {
     page,
     api,
   }) => {
-    const { esperado } = await escenarioDeDetalle(api);
+    const { esperado } = await escenarioDeKpis(api);
 
     const panel = new PanelDeKpis(page);
     const detalle = new DetalleDeKpi(page);
@@ -129,7 +128,7 @@ test.describe("HU-24 — Detalle de un indicador", () => {
     page,
     api,
   }) => {
-    const { esperado } = await escenarioDeDetalle(api);
+    const { esperado } = await escenarioDeKpis(api);
 
     const panel = new PanelDeKpis(page);
     const detalle = new DetalleDeKpi(page);
@@ -180,7 +179,7 @@ test.describe("HU-24 — Detalle de un indicador", () => {
     page,
     api,
   }) => {
-    const { esperado } = await escenarioDeDetalle(api);
+    const { esperado } = await escenarioDeKpis(api);
 
     const panel = new PanelDeKpis(page);
     const detalle = new DetalleDeKpi(page);
@@ -233,7 +232,7 @@ test.describe("HU-24 — Detalle de un indicador", () => {
     page,
     api,
   }) => {
-    const { esperado, proveedor } = await escenarioDeDetalle(api);
+    const { esperado, proveedor } = await escenarioDeKpis(api);
 
     const panel = new PanelDeKpis(page);
     const detalle = new DetalleDeKpi(page);
@@ -292,7 +291,7 @@ test.describe("HU-24 — Detalle de un indicador", () => {
     page,
     api,
   }) => {
-    await escenarioDeDetalle(api);
+    await escenarioDeKpis(api);
     const panel = new PanelDeKpis(page);
     const detalle = new DetalleDeKpi(page);
 
@@ -341,7 +340,7 @@ test.describe("HU-24 — Detalle de un indicador", () => {
     page,
     api,
   }) => {
-    const { yerba, principal } = await escenarioDeDetalle(api);
+    const { yerba } = await escenarioDeKpis(api);
 
     const panel = new PanelDeKpis(page);
     const detalle = new DetalleDeKpi(page);
@@ -377,15 +376,7 @@ test.describe("HU-24 — Detalle de un indicador", () => {
     //    mismo comercio. El panel NO se refresca solo acá —la cadencia es de
     //    60 s y el timeout del test son 45—, asi que su numero queda viejo y
     //    sigue mandando `antes` como `esperado`.
-    // `ubicacionId` explicito y no por defecto: este escenario tiene DOS
-    // ubicaciones, y con mas de una el backend exige decir cual (400 si no).
-    // Ademas, una venta aplicada al estante equivocado daria el mismo `total`
-    // y taparia el error.
-    await venderViaApi(api, {
-      productoId: yerba.id,
-      cantidad: 1,
-      ubicacionId: principal.id,
-    });
+    await venderViaApi(api, { productoId: yerba.id, cantidad: 1 });
 
     // 4. Se reabre el drill-down: pide de nuevo y trae el numero nuevo.
     const cuerpo = await detalle.abrirDesde("kpi-ventas", "rotacion");

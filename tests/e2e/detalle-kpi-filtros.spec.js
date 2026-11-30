@@ -1,6 +1,7 @@
 import { expect, test } from "../soporte/fixtures.js";
 import { abrirComo, sumarMiembro } from "../soporte/equipo.js";
 import { escenarioDeDetalle, vecinoConStock } from "../soporte/detalleKpis.js";
+import { escenarioDeKpis } from "../soporte/kpis.js";
 import {
   TOPE_RANGO_DIAS,
   diaEnArgentina,
@@ -89,7 +90,7 @@ test.describe("HU-24 — Filtros, aislamiento y permisos del detalle", () => {
     page,
     api,
   }) => {
-    await escenarioDeDetalle(api);
+    await escenarioDeKpis(api);
 
     const panel = new PanelDeKpis(page);
     const detalle = new DetalleDeKpi(page);
@@ -217,7 +218,7 @@ test.describe("HU-24 — Filtros, aislamiento y permisos del detalle", () => {
     api,
     playwright,
   }) => {
-    const propio = await escenarioDeDetalle(api);
+    const propio = await escenarioDeKpis(api);
     const vecino = await vecinoConStock(playwright);
 
     try {
@@ -264,7 +265,7 @@ test.describe("HU-24 — Filtros, aislamiento y permisos del detalle", () => {
     playwright,
     api,
   }) => {
-    await escenarioDeDetalle(api);
+    await escenarioDeKpis(api);
 
     // El rol MENOS privilegiado. El permiso es recurso + accion —
     // `puede("kpi", "read")` con dos argumentos— y lo tienen propietario y
@@ -310,7 +311,7 @@ test.describe("HU-24 — Filtros, aislamiento y permisos del detalle", () => {
     page,
     api,
   }) => {
-    await escenarioDeDetalle(api);
+    await escenarioDeKpis(api);
 
     // Un rango de mas de 366 dias. El CLIENTE lo para antes de pedir nada
     // (HU-23 ya lo cubre por la pantalla), asi que por la UI este 400 es

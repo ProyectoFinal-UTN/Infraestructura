@@ -1,6 +1,17 @@
 import { expect } from "@playwright/test";
 
 /**
+ * Cuanto se espera un pedido del detalle antes de dar un error QUE SE ENTIENDA.
+ *
+ * Por debajo del timeout del test (45 s) a proposito. Un `waitForResponse` que
+ * se come todo el presupuesto falla con "Test timeout of 45000ms exceeded" y
+ * nada mas: no dice que esperaba ni que llego. Cortando antes queda margen para
+ * levantar los pedidos que SI salieron y decirlo, que es la diferencia entre
+ * "algo se rompio" y "esperabas limite=50 y viajo la URL pelada".
+ */
+const TIMEOUT_PEDIDO = 20_000;
+
+/**
  * Page object del detalle (drill-down) de un KPI (HU-24, SCRUM-148).
  *
  * Como el panel de HU-22 y el selector de HU-23, no es una pantalla: es una
@@ -54,6 +65,21 @@ export class DetalleDeKpi {
      * los params esperados, que ahi se lee mejor.
      */
     this.paramsFijos = {};
+
+    // Todos los pedidos del detalle que pasaron, para poder decir QUE llego
+    // cuando lo esperado no llega. Se engancha en el constructor y no en cada
+    // espera: un listener por espera se perderia justo el pedido anterior, que
+    // suele ser el que explica el fallo.
+    this.pedidosVistos = [];
+    page.on("response", (respuesta) => {
+      const url = new URL(respuesta.url());
+      if (
+        url.pathname.startsWith("/api/kpis/") &&
+        url.pathname.endsWith("/detalle")
+      ) {
+        this.pedidosVistos.push(`${url.pathname}${url.search}`);
+      }
+    });
 
     this.contenedor = page.getByTestId("kpi-detalle");
     this.titulo = page.getByTestId("kpi-detalle-titulo");
@@ -144,23 +170,55 @@ export class DetalleDeKpi {
    */
   esperarDetalle(indicador, params = {}) {
     const esperados = { ...params, ...this.paramsFijos };
+    const consulta = new URLSearchParams(esperados).toString();
+    const descripcion = `/api/kpis/${indicador}/detalle${consulta ? `?${consulta}` : ""}`;
+    const desde = this.pedidosVistos.length;
 
-    return this.page.waitForResponse((respuesta) => {
-      const peticion = respuesta.request();
-      if (peticion.method() !== "GET") return false;
+    return this.page
+      .waitForResponse(
+        (respuesta) => {
+          const peticion = respuesta.request();
+          if (peticion.method() !== "GET") return false;
 
-      const url = new URL(respuesta.url());
-      if (url.pathname !== `/api/kpis/${indicador}/detalle`) return false;
+          const url = new URL(respuesta.url());
+          if (url.pathname !== `/api/kpis/${indicador}/detalle`) return false;
 
-      const recibidos = Object.fromEntries(url.searchParams);
-      const claves = new Set([...Object.keys(recibidos), ...Object.keys(esperados)]);
+          const recibidos = Object.fromEntries(url.searchParams);
+          const claves = new Set([
+            ...Object.keys(recibidos),
+            ...Object.keys(esperados),
+          ]);
 
-      for (const clave of claves) {
-        if (recibidos[clave] !== esperados[clave]) return false;
-      }
+          for (const clave of claves) {
+            if (recibidos[clave] !== esperados[clave]) return false;
+          }
 
-      return true;
-    });
+          return true;
+        },
+        { timeout: TIMEOUT_PEDIDO },
+      )
+      .catch((error) => {
+        const vistos = this.pedidosVistos.slice(desde);
+
+        throw new Error(
+          [
+            "No llegó el pedido del detalle que esperaba este test.",
+            `  esperaba:  ${descripcion}`,
+            vistos.length
+              ? `  llegaron:  ${vistos.join("\n             ")}`
+              : "  llegaron:  NINGUNO",
+            vistos.length
+              ? "Si la ruta coincide y la query no, el armado de la query cambió: " +
+                "acordate de que `dias` no viaja en 30, `pagina` no viaja en 1 y " +
+                "`limite` no viaja nunca."
+              : "Sin ningún pedido, el click no disparó nada. El caso típico: el " +
+                "detalle ya estaba abierto con ESE indicador y ESOS filtros, así que " +
+                "no cambia ni la `key` ni la `clave` y no hay recarga. Cerralo antes " +
+                "con `cerrar()`.",
+            `(${error.message.split("\n")[0]})`,
+          ].join("\n"),
+        );
+      });
   }
 
   /**

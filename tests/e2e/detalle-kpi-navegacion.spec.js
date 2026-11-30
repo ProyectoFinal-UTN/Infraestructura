@@ -1,5 +1,6 @@
 import { expect, test } from "../soporte/fixtures.js";
-import { darDeBajaViaApi, escenarioDeDetalle } from "../soporte/detalleKpis.js";
+import { darDeBajaViaApi } from "../soporte/detalleKpis.js";
+import { escenarioDeKpis } from "../soporte/kpis.js";
 import { PanelDeKpis } from "./soporte/kpis.js";
 import { DISPARADORES, DetalleDeKpi } from "./soporte/detalleDeKpi.js";
 
@@ -39,7 +40,7 @@ test.describe("HU-24 — Disparadores y paginación del detalle", () => {
       page,
       api,
     }) => {
-      await escenarioDeDetalle(api);
+      await escenarioDeKpis(api);
 
       const panel = new PanelDeKpis(page);
       const detalle = new DetalleDeKpi(page);
@@ -80,7 +81,7 @@ test.describe("HU-24 — Disparadores y paginación del detalle", () => {
     page,
     api,
   }) => {
-    await escenarioDeDetalle(api);
+    await escenarioDeKpis(api);
     const panel = new PanelDeKpis(page);
     const detalle = new DetalleDeKpi(page);
 
@@ -121,7 +122,7 @@ test.describe("HU-24 — Disparadores y paginación del detalle", () => {
     page,
     api,
   }) => {
-    const { arroz } = await escenarioDeDetalle(api);
+    const { arroz } = await escenarioDeKpis(api);
 
     const panel = new PanelDeKpis(page);
     const detalle = new DetalleDeKpi(page);
@@ -223,7 +224,7 @@ test.describe("HU-24 — Disparadores y paginación del detalle", () => {
     page,
     api,
   }) => {
-    await escenarioDeDetalle(api);
+    await escenarioDeKpis(api);
 
     const panel = new PanelDeKpis(page);
     const detalle = new DetalleDeKpi(page);
@@ -244,7 +245,7 @@ test.describe("HU-24 — Disparadores y paginación del detalle", () => {
     page,
     api,
   }) => {
-    await escenarioDeDetalle(api);
+    await escenarioDeKpis(api);
 
     // El caso "se llega por URL directa" NO EXISTE, y esto lo deja afirmado en
     // vez de anotado: no hay ruta propia ni periodo en la URL. El detalle es una
