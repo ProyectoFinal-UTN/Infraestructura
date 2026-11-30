@@ -48,13 +48,20 @@ test.describe("HU-24 — Detalle de un indicador", () => {
     const panel = new PanelDeKpis(page);
     const detalle = new DetalleDeKpi(page);
 
+    await panel.ir();
+
     // MITIGACION, NO ARREGLO: la pantalla no manda `limite` nunca y el default
     // del backend es 50, asi que con datos sembrados por el flujo real no hay
     // segunda pagina que recorrer. Se inyecta `limite=2` en el pedido; el que
     // pagina sigue siendo el backend real. Ver `DetalleDeKpi.conLimite`.
+    //
+    // La ruta se registra DESPUES del `goto`, no antes, y no es cosmetico: un
+    // `page.route` activo hace que Playwright evalue el predicado contra TODOS
+    // los pedidos de la pagina —el HTML, cada chunk de JS, los diferidos de
+    // Recharts— y eso mete latencia en la carga inicial, que es la parte mas
+    // pesada del test. La ruta solo tiene que estar viva antes de los pedidos
+    // DEL DETALLE, que salen despues de tocar un contador.
     await detalle.conLimite(2);
-
-    await panel.ir();
     const primera = await detalle.abrirDesde("kpi-productos", "stock");
 
     // Con 3 productos y limite 2: 2 paginas, 2 filas y 1 fila.
@@ -344,12 +351,19 @@ test.describe("HU-24 — Detalle de un indicador", () => {
     const panel = new PanelDeKpis(page);
     const detalle = new DetalleDeKpi(page);
 
+    await panel.ir();
+
     // `limite=2` para tener dos paginas, y 1,2 s de demora para que el estado
     // EN VUELO sea observable: sin eso, afirmar que la tabla vieja sigue a la
     // vista es una carrera que se gana por azar. Ver `DetalleDeKpi.conLimite`.
+    //
+    // La ruta se registra DESPUES del `goto`, no antes, y no es cosmetico: un
+    // `page.route` activo hace que Playwright evalue el predicado contra TODOS
+    // los pedidos de la pagina —el HTML, cada chunk de JS, los diferidos de
+    // Recharts— y eso mete latencia en la carga inicial, que es la parte mas
+    // pesada del test. La ruta solo tiene que estar viva antes de los pedidos
+    // DEL DETALLE, que salen despues de tocar un contador.
     await detalle.conLimite(2, 1200);
-
-    await panel.ir();
     await detalle.abrirDesde("kpi-productos", "stock");
 
     // Se pasa a la pagina 2 para tener estado que perder.

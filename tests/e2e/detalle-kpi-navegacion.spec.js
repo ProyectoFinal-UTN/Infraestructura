@@ -85,10 +85,16 @@ test.describe("HU-24 — Disparadores y paginación del detalle", () => {
     const panel = new PanelDeKpis(page);
     const detalle = new DetalleDeKpi(page);
 
-    // `limite=2` inyectado para tener dos paginas. Ver `DetalleDeKpi.conLimite`.
-    await detalle.conLimite(2);
-
     await panel.ir();
+
+    // La ruta se registra DESPUES del `goto`, no antes, y no es cosmetico: un
+    // `page.route` activo hace que Playwright evalue el predicado contra TODOS
+    // los pedidos de la pagina —el HTML, cada chunk de JS, los diferidos de
+    // Recharts— y eso mete latencia en la carga inicial, que es la parte mas
+    // pesada del test. La ruta solo tiene que estar viva antes de los pedidos
+    // DEL DETALLE, que salen despues de tocar un contador.
+    // `limite=2` para tener dos paginas. Ver `DetalleDeKpi.conLimite`.
+    await detalle.conLimite(2);
     const primera = await detalle.abrirDesde("kpi-productos", "stock");
 
     expect(primera.paginacion.total).toBe(3);
@@ -126,9 +132,15 @@ test.describe("HU-24 — Disparadores y paginación del detalle", () => {
 
     const panel = new PanelDeKpis(page);
     const detalle = new DetalleDeKpi(page);
-    await detalle.conLimite(2);
-
     await panel.ir();
+
+    // La ruta se registra DESPUES del `goto`, no antes, y no es cosmetico: un
+    // `page.route` activo hace que Playwright evalue el predicado contra TODOS
+    // los pedidos de la pagina —el HTML, cada chunk de JS, los diferidos de
+    // Recharts— y eso mete latencia en la carga inicial, que es la parte mas
+    // pesada del test. La ruta solo tiene que estar viva antes de los pedidos
+    // DEL DETALLE, que salen despues de tocar un contador.
+    await detalle.conLimite(2);
     const primera = await detalle.abrirDesde("kpi-productos", "stock");
 
     expect(primera.paginacion.total).toBe(3);
