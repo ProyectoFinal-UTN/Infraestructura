@@ -2,7 +2,11 @@ import { expect, test } from "../soporte/fixtures.js";
 import { escenarioDeKpis, leerKpisViaApi } from "../soporte/kpis.js";
 import { venderViaApi } from "../soporte/alertas.js";
 import { PanelDeKpis } from "./soporte/kpis.js";
-import { DetalleDeKpi, RECONCILIAN_POR_FILAS } from "./soporte/detalleDeKpi.js";
+import {
+  DetalleDeKpi,
+  RECONCILIAN_POR_FILAS,
+  comoTexto,
+} from "./soporte/detalleDeKpi.js";
 
 /**
  * HU-24 — Detalle de un indicador (SCRUM-36 / Testing SCRUM-148).
@@ -69,7 +73,11 @@ test.describe("HU-24 — Detalle de un indicador", () => {
       vistos,
       "la suma de las filas de todas las páginas tiene que dar `paginacion.total`",
     ).toBe(primera.paginacion.total);
-    expect(paginas).toBe(primera.paginacion.totalPaginas);
+    // `paginas` no se compara contra `totalPaginas`: el bucle va justamente
+    // hasta `totalPaginas`, asi que esa igualdad no puede fallar nunca. Lo que
+    // si dice algo es que se haya recorrido mas de una pagina: con una sola, la
+    // garantia se cumpliria trivialmente y el test no probaria el paginado.
+    expect(paginas, "con una sola página la garantía es trivial").toBeGreaterThan(1);
 
     // El otro modo de fallar, que una suma correcta no descarta: la misma fila
     // contada en dos paginas. Con un `offset` mal armado los totales cierran y
@@ -113,7 +121,7 @@ test.describe("HU-24 — Detalle de un indicador", () => {
       ).toBe(enElPanel);
 
       // Y lo que se VE, no solo lo que vino: el cartel de filas del recorte.
-      await expect(detalle.filasValor).toHaveText(String(enElPanel));
+      await expect(detalle.filasValor).toHaveText(comoTexto(enElPanel));
 
       // Con el numero coincidiendo, la pantalla lo dice. Es la senal de que la
       // reconciliacion la hizo tambien el producto y no solo el test.
@@ -138,14 +146,47 @@ test.describe("HU-24 — Detalle de un indicador", () => {
     // `total.*` son los numeros del KPI COMPLETO y NO dependen del recorte, asi
     // que reconcilian contra el bloque del panel. Cada par es
     // [disparador del panel, sufijo del testid del total en el detalle].
+    // LOS DIEZ, no una muestra: son los 14 disparadores menos los cuatro que
+    // reconcilian por filas. `leeDe` existe porque dos de ellos no tienen numero
+    // propio en el panel —los botones de la leyenda y el de «Los más vendidos»
+    // comparten el numero de su tarjeta—, asi que se lee de donde esta.
     const pares = [
+      { testId: "kpi-productos", indicador: "stock", total: "productos", valor: esperado.stock.productos },
       { testId: "kpi-unidades-stock", indicador: "stock", total: "unidades", valor: esperado.stock.unidades },
+      {
+        // Los dos botones de la leyenda SI mandan `estado`, aunque reconcilien
+        // contra `total.*`: el recorte no cambia los totales del indicador, que
+        // es justamente la propiedad que este test afirma.
+        testId: "kpi-abrir-bajo-umbral",
+        indicador: "stock",
+        total: "bajo-umbral",
+        valor: esperado.stock.bajoUmbral,
+        params: { estado: "bajoUmbral" },
+        leeDe: "kpi-bajo-umbral",
+      },
+      {
+        testId: "kpi-abrir-sin-stock",
+        indicador: "stock",
+        total: "sin-stock",
+        valor: esperado.stock.sinStock,
+        params: { estado: "sinStock" },
+        leeDe: "kpi-sin-stock",
+      },
       { testId: "kpi-ventas", indicador: "rotacion", total: "ventas", valor: esperado.rotacion.ventas },
       {
         testId: "kpi-unidades-vendidas",
         indicador: "rotacion",
         total: "unidades-vendidas",
         valor: esperado.rotacion.unidadesVendidas,
+      },
+      {
+        // Manda `campo: "ventas"`, no "productos": su texto es «Ver todos los
+        // productos vendidos» pero el numero que compara es el de ventas.
+        testId: "kpi-abrir-rotacion",
+        indicador: "rotacion",
+        total: "ventas",
+        valor: esperado.rotacion.ventas,
+        leeDe: "kpi-ventas",
       },
       { testId: "kpi-compras", indicador: "comprasPorProveedor", total: "compras", valor: esperado.compras.compras },
       {
@@ -154,18 +195,26 @@ test.describe("HU-24 — Detalle de un indicador", () => {
         total: "unidades",
         valor: esperado.compras.unidades,
       },
+      {
+        testId: "kpi-proveedores",
+        indicador: "comprasPorProveedor",
+        total: "proveedores",
+        valor: esperado.compras.proveedoresConCompras,
+      },
     ];
 
-    for (const { testId, indicador, total, valor } of pares) {
-      const enElPanel = await detalle.numeroDelPanel(testId);
-      expect(enElPanel, `el panel tiene que decir ${valor} en «${testId}»`).toBe(valor);
+    expect(pares, "son los 14 disparadores menos los 4 que van por filas").toHaveLength(10);
 
-      await detalle.abrirDesde(testId, indicador);
+    for (const { testId, indicador, total, valor, leeDe, params } of pares) {
+      const enElPanel = await detalle.numeroDelPanel(leeDe ?? testId);
+      expect(enElPanel, `el panel tiene que decir ${valor} en «${leeDe ?? testId}»`).toBe(valor);
+
+      await detalle.abrirDesde(testId, indicador, params);
 
       await expect(
         detalle.total(total),
         `«${testId}»: el total del detalle tiene que dar lo mismo que el panel`,
-      ).toHaveText(String(enElPanel));
+      ).toHaveText(comoTexto(enElPanel));
 
       // IMPRESCINDIBLE acá: `kpi-ventas` y `kpi-unidades-vendidas` producen el
       // MISMO pedido, igual que `kpi-compras` y `kpi-unidades-compradas`. Sin
@@ -253,7 +302,7 @@ test.describe("HU-24 — Detalle de un indicador", () => {
 
     // El total del panel sigue siendo el que reconcilia.
     await expect(detalle.total("proveedores")).toHaveText(
-      String(esperado.compras.proveedoresConCompras),
+      comoTexto(esperado.compras.proveedoresConCompras),
     );
 
     // La fila sin proveedor ES `kpi-detalle-fila` como las demas —para que
@@ -295,8 +344,10 @@ test.describe("HU-24 — Detalle de un indicador", () => {
     const panel = new PanelDeKpis(page);
     const detalle = new DetalleDeKpi(page);
 
-    // `limite=2` inyectado para tener dos paginas. Ver `DetalleDeKpi.conLimite`.
-    await detalle.conLimite(2);
+    // `limite=2` para tener dos paginas, y 1,2 s de demora para que el estado
+    // EN VUELO sea observable: sin eso, afirmar que la tabla vieja sigue a la
+    // vista es una carrera que se gana por azar. Ver `DetalleDeKpi.conLimite`.
+    await detalle.conLimite(2, 1200);
 
     await panel.ir();
     await detalle.abrirDesde("kpi-productos", "stock");
@@ -316,23 +367,39 @@ test.describe("HU-24 — Detalle de un indicador", () => {
     expect(cuerpo.paginacion.pagina, "el remonte tiene que resetear la página a 1").toBe(1);
     await expect(detalle.contenedor).toHaveAttribute("data-indicador", "stock");
 
+    // Cuantas filas hay con el detalle ya cargado. Es la referencia contra la
+    // que se compara el estado en vuelo de abajo.
+    const filasAntes = await detalle.filasAhora();
+    expect(filasAntes, "tiene que haber filas para poder ver si sobreviven").toBeGreaterThan(0);
+
     // --- ATENUADO: cambio de periodo ---
-    // Un cambio de periodo NO remonta —asi la tabla queda a la vista mientras
-    // llega la nueva— y se nota en que el detalle sigue mostrando filas durante
-    // la carga. Se afirma sobre el pedido que sale, que es la parte observable:
-    // el detalle pide DE NUEVO con el periodo nuevo, sin perder su recorte.
+    // Un cambio de periodo NO remonta, y la diferencia observable contra el
+    // remonte es UNA SOLA: la tabla vieja SIGUE EN EL DOM mientras llega la
+    // nueva. Todo lo demas —el indicador, el filtro marcado— se ve igual en los
+    // dos casos, porque `Inicio` resiembra `estado` desde `apertura` al montar.
     const esperaDelDetalle = detalle.esperarDetalle("stock", {
       dias: "7",
       estado: "sinStock",
     });
     await panel.selector.getByRole("button", { name: "7 días" }).click();
-    const recargado = await esperaDelDetalle;
 
+    // EN VUELO, gracias a la demora inyectada: ocupado, con el cartel de
+    // RECARGA —no el de carga inicial, que solo existe la primera vez— y con
+    // las filas viejas todavia a la vista.
+    await expect(detalle.contenedor).toHaveAttribute("aria-busy", "true");
+    await expect(detalle.actualizando).toBeVisible();
+    await expect(detalle.cargando).toHaveCount(0);
+    expect(
+      await detalle.filasAhora(),
+      "si hubiera remontado, la tabla vieja no estaria: esto es lo que distingue " +
+        "el atenuado del remonte",
+    ).toBe(filasAntes);
+
+    await esperaDelDetalle;
     await detalle.esperarCarga();
 
-    // El recorte se conservo: sigue siendo el cubo «sin stock», no volvio a
-    // «todos». Esa es la diferencia observable contra el remonte.
-    expect((await recargado.json()).items.length).toBeGreaterThanOrEqual(0);
+    // Y el recorte se conservo: sigue siendo el cubo «sin stock», no volvio a
+    // «todos».
     await expect(detalle.botonEstado("sin-stock")).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -346,8 +413,15 @@ test.describe("HU-24 — Detalle de un indicador", () => {
     const detalle = new DetalleDeKpi(page);
 
     // 1. Se dibuja el panel. El numero de «ventas» queda congelado en la foto,
-    //    y es el que el panel manda como `esperado` al abrir el detalle.
+    //    y es el que el panel manda como `esperado` al abrir el detalle. Se
+    //    guarda tambien su `generadoEn`: es la mitad "la foto es posterior" de
+    //    la condicion del cartel, y sin el no hay con que comparar.
+    const respuestaDelPanel = page.waitForResponse(
+      (r) =>
+        new URL(r.url()).pathname === "/api/kpis" && r.request().method() === "GET",
+    );
     await panel.ir();
+    const generadoEnDelPanel = (await (await respuestaDelPanel).json()).generadoEn;
     const antes = await detalle.numeroDelPanel("kpi-ventas");
 
     // 2. LA CONTRAPRUEBA, PRIMERO: se abre el detalle SIN que haya cambiado
@@ -358,10 +432,15 @@ test.describe("HU-24 — Detalle de un indicador", () => {
     //    dibuja siempre", que es justo el bug que el Frontend evito.
     const sinCambios = await detalle.abrirDesde("kpi-ventas", "rotacion");
     expect(sinCambios.total.ventas).toBe(antes);
+
+    // La mitad "posterior" de la condicion SE CUMPLE acá, y se comprueba contra
+    // el `generadoEn` del panel de verdad. Es lo que hace que el paso valga: el
+    // cartel no aparece aunque la foto del detalle sea mas nueva, porque el
+    // numero coincide. Si el producto mirara solo `generadoEn`, este paso caeria.
     expect(
       new Date(sinCambios.generadoEn).getTime(),
-      "el `generadoEn` del detalle es siempre posterior al del panel",
-    ).toBeGreaterThan(0);
+      "el `generadoEn` del detalle tiene que ser posterior al del panel",
+    ).toBeGreaterThan(new Date(generadoEnDelPanel).getTime());
     await expect(detalle.desfasaje).toHaveCount(0);
 
     // Se cierra, para que al reabrir el componente remonte y vuelva a pedir. Sin
@@ -385,15 +464,15 @@ test.describe("HU-24 — Detalle de un indicador", () => {
       antes + 1,
     );
     await expect(panel.valor("kpi-ventas"), "el panel sigue con su foto vieja").toHaveText(
-      String(antes),
+      comoTexto(antes),
     );
 
     // AHORA SI: las dos condiciones se cumplen juntas —el numero no coincide Y
     // la foto es posterior—, que es el unico caso en que el contrato admite que
     // los totales no cierren.
     await expect(detalle.desfasaje).toBeVisible();
-    await expect(detalle.desfasaje).toContainText(String(antes));
-    await expect(detalle.desfasaje).toContainText(String(antes + 1));
+    await expect(detalle.desfasaje).toContainText(comoTexto(antes));
+    await expect(detalle.desfasaje).toContainText(comoTexto(antes + 1));
 
     // Los dos pedidos fueron 200: hay un dato nuevo, no fallo nada.
     await expect(detalle.contenedor.getByRole("alert")).toHaveCount(0);

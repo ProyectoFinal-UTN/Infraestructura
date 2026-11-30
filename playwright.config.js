@@ -51,9 +51,14 @@ export default defineConfig({
     // EL PROCESO QUE CORRE LOS SPECS y si su dia difiere del argentino, que es
     // la unica de las tres zonas del sistema que puede meter un off-by-one en lo
     // esperado. Ver tests/soporte/reporterDeZona.js.
-    ...(process.env.E2E_REPORTAR_ZONA
-      ? [["./tests/soporte/reporterDeZona.js"]]
-      : []),
+    // `?? ""` y la lista de apagados a mano: con un `if` de truthiness,
+    // `E2E_REPORTAR_ZONA=0` lo ENCENDERIA, porque "0" es un string no vacio. Y
+    // la doc dice "sin la variable", asi que 0 y false tienen que apagarlo.
+    ...(["", "0", "false", "no"].includes(
+      (process.env.E2E_REPORTAR_ZONA ?? "").toLowerCase(),
+    )
+      ? []
+      : [["./tests/soporte/reporterDeZona.js"]]),
   ],
 
   // La red hasta Neon y el refetch completo del listado tras cada operacion

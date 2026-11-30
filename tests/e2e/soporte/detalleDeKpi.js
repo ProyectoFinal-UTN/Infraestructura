@@ -12,6 +12,17 @@ import { expect } from "@playwright/test";
 const TIMEOUT_PEDIDO = 20_000;
 
 /**
+ * Un numero como lo ESCRIBE la pantalla.
+ *
+ * `formatear` del Frontend es `toLocaleString("es-AR")`, que separa los miles
+ * con PUNTO. Comparar con `String(1200)` da "1200" contra "1.200" y falla recien
+ * cuando un escenario pasa de las cuatro cifras — o sea, en la HU que agregue
+ * datos, no en esta. `numeroDelPanel` ya cuida el lado de la LECTURA; esto
+ * cuida el de la ASERCION, que es el que faltaba.
+ */
+export const comoTexto = (valor) => Number(valor).toLocaleString("es-AR");
+
+/**
  * Page object del detalle (drill-down) de un KPI (HU-24, SCRUM-148).
  *
  * Como el panel de HU-22 y el selector de HU-23, no es una pantalla: es una
@@ -248,6 +259,19 @@ export class DetalleDeKpi {
     return this.page.getByTestId("kpi-detalle-filas-valor");
   }
 
+  /**
+   * Las filas que hay EN EL DOM AHORA MISMO, sin esperar nada.
+   *
+   * Es lo que distingue el atenuado del remonte: en una recarga por cambio de
+   * periodo el componente NO se desmonta y la tabla vieja queda a la vista
+   * mientras llega la nueva; en un remonte no hay tabla hasta que llega la
+   * respuesta. Un `expect` con reintentos no puede ver la diferencia, porque
+   * espera hasta que el estado final coincide.
+   */
+  async filasAhora() {
+    return this.filas.count();
+  }
+
   /** Un boton de filtro de estado, por su sufijo (`todos`, `sin-stock`…). */
   botonEstado(sufijo) {
     return this.page.getByTestId(`kpi-detalle-estado-${sufijo}`);
@@ -376,13 +400,23 @@ export class DetalleDeKpi {
    * Predicado de funcion y no glob, como el `page.route` de HU-23: un glob sobre
    * la query string es ilegible y matchea de mas.
    */
-  async conLimite(limite) {
+  async conLimite(limite, demoraMs = 0) {
     await this.page.route(
       (url) =>
         url.pathname.startsWith("/api/kpis/") && url.pathname.endsWith("/detalle"),
       async (ruta) => {
         const url = new URL(ruta.request().url());
         url.searchParams.set("limite", String(limite));
+
+        // `demoraMs` ensancha a proposito la ventana EN VUELO. Sin eso, afirmar
+        // lo que se ve MIENTRAS carga es una carrera: contra la base local la
+        // respuesta vuelve en decenas de milisegundos y el test gana o pierde
+        // por azar. Con la demora, el estado intermedio es observable y la
+        // asercion es firme. No cambia ninguna respuesta, solo cuando llega.
+        if (demoraMs > 0) {
+          await new Promise((listo) => setTimeout(listo, demoraMs));
+        }
+
         await ruta.continue({ url: url.toString() });
       },
     );

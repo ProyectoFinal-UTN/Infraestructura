@@ -1,16 +1,16 @@
 import { expect, test } from "../soporte/fixtures.js";
 import { abrirComo, sumarMiembro } from "../soporte/equipo.js";
-import { escenarioDeDetalle, vecinoConStock } from "../soporte/detalleKpis.js";
-import { escenarioDeKpis } from "../soporte/kpis.js";
+import { escenarioDeUbicaciones, vecinoConStock } from "../soporte/detalleKpis.js";
 import {
   TOPE_RANGO_DIAS,
   diaEnArgentina,
+  escenarioDeKpis,
   pedirKpis,
   rangoDePeriodo,
   sumarDias,
 } from "../soporte/kpis.js";
 import { PanelDeKpis } from "./soporte/kpis.js";
-import { DetalleDeKpi } from "./soporte/detalleDeKpi.js";
+import { DetalleDeKpi, comoTexto } from "./soporte/detalleDeKpi.js";
 
 /**
  * HU-24 — Los filtros del detalle de stock, el aislamiento y los permisos.
@@ -23,7 +23,7 @@ test.describe("HU-24 — Filtros, aislamiento y permisos del detalle", () => {
     page,
     api,
   }) => {
-    const { deposito, esperado, yerba } = await escenarioDeDetalle(api);
+    const { deposito, esperado, producto } = await escenarioDeUbicaciones(api);
 
     const panel = new PanelDeKpis(page);
     const detalle = new DetalleDeKpi(page);
@@ -63,9 +63,9 @@ test.describe("HU-24 — Filtros, aislamiento y permisos del detalle", () => {
 
     // --- LA COLUMNA «MINIMO» DESAPARECE DEL DOM ---
     // Es intencional: el umbral es del PRODUCTO y no del estante. Acá se ve la
-    // yerba con 5 unidades en el deposito y estado «Bien», que es el estado de
-    // sus 33 unidades TOTALES contra un minimo de 5. Mostrar «5 de un mínimo de
-    // 5» al lado de «Bien» parece una contradiccion y no lo es.
+    // el producto con 5 unidades en el deposito y estado «Bien», que es el
+    // estado de sus 30 unidades TOTALES contra un minimo de 5. Mostrar «5 de un
+    // mínimo de 5» al lado de «Bien» parece una contradiccion y no lo es.
     await expect(detalle.tabla.getByRole("columnheader", { name: "Mínimo" })).toHaveCount(0);
     await expect(detalle.umbralGlobal).toBeVisible();
 
@@ -73,16 +73,16 @@ test.describe("HU-24 — Filtros, aislamiento y permisos del detalle", () => {
     expect(cuerpo.total.ubicacion).not.toBeNull();
     expect(cuerpo.total.ubicacion.nombre).toBe(deposito.nombre);
     await expect(detalle.total("ubicacion-unidades")).toHaveText(
-      String(esperado.deposito.unidades),
+      comoTexto(esperado.deposito.unidades),
     );
     await expect(detalle.total("ubicacion-productos")).toHaveText(
-      String(esperado.deposito.productos),
+      comoTexto(esperado.deposito.productos),
     );
 
-    // El deposito tiene UN producto: la yerba que se transfirio. Y la fila es
-    // la suya, no la de cualquiera.
+    // El deposito tiene UN producto: el que se transfirio. Y la fila es la
+    // suya, no la de cualquiera.
     await expect(detalle.filas).toHaveCount(1);
-    await expect(detalle.fila(yerba.id)).toHaveCount(1);
+    await expect(detalle.fila(producto.id)).toHaveCount(1);
     await expect(detalle.contenedor.getByRole("alert")).toHaveCount(0);
   });
 
@@ -128,7 +128,7 @@ test.describe("HU-24 — Filtros, aislamiento y permisos del detalle", () => {
 
     // Y el numero del recorte sigue a la vista, que es la informacion que
     // reemplaza al cartel: es `paginacion.total`, no un total del panel.
-    await expect(detalle.filasValor).toHaveText(String(cuerpo.paginacion.total));
+    await expect(detalle.filasValor).toHaveText(comoTexto(cuerpo.paginacion.total));
     expect(cuerpo.paginacion.total).toBeLessThanOrEqual(cuerpo.total.sinStock);
   });
 
@@ -137,7 +137,7 @@ test.describe("HU-24 — Filtros, aislamiento y permisos del detalle", () => {
     api,
     playwright,
   }) => {
-    const { deposito } = await escenarioDeDetalle(api);
+    const { deposito } = await escenarioDeUbicaciones(api);
     const vecino = await vecinoConStock(playwright);
 
     try {

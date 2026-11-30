@@ -30,83 +30,28 @@ export const DEPOSITO = "Depósito HU24";
 export const EN_EL_DEPOSITO = 5;
 
 /**
- * El escenario del panel, mas lo que el drill-down necesita y el panel no.
- *
- * Lo unico que se agrega es UNA SEGUNDA UBICACION CON SALDO. El eje de
- * ubicacion del detalle no existe en el panel, y con una sola ubicacion
- * —"Principal", que crea sola el alta del primer producto— el `<select>` no
- * prueba nada: cualquier filtro da el total.
- *
- * ## Por que una TRANSFERENCIA y no una compra
- *
- * Porque una transferencia REPARTE el saldo sin cambiar ningun numero del
- * panel. Una compra al deposito habria sumado unidades y, con el producto
- * equivocado, movido un producto de cubo: `kpi-bajo-umbral` habria pasado a 0 y
- * la reconciliacion de ese cubo se habria vuelto un `0 === 0`, que pasa por
- * casualidad y no prueba nada.
- *
- * Con la transferencia, los seis numeros de `esperado.stock`, los de rotacion y
- * los de compras quedan EXACTAMENTE como los dejo HU-22, y lo unico nuevo es
- * como se reparte el stock entre los dos estantes. Se mueve yerba, que esta
- * holgada (saldo 33, umbral 5): sacarle 5 no la mueve de `normal`.
- *
- * El resto ya esta en `escenarioDeKpis` y se reusa tal cual:
- *
- * - los tres cubos de stock con un producto cada uno (sinStock, bajoUmbral,
- *   normal), para la reconciliacion de los cuatro disparadores por filas;
- * - una compra SIN proveedor, que es la que hace que `kpi-proveedores` de
- *   `proveedoresConCompras + 1` filas;
- * - tres productos, que con `limite=2` son dos paginas.
- *
- * ## `productosSinVentas` NO SE PUEDE SEMBRAR EN MAS DE 0
+ * NOTA QUE SOBREVIVE A UNA FUNCION QUE SE FUE: `productosSinVentas` NO SE PUEDE
+ * SEMBRAR EN MAS DE 0.
  *
  * El predicado del backend exige `sa.created_at <= desde` ademas de que no haya
  * ventas (`kpisDetalle.service.js:605-611`, el mismo que el panel): un producto
  * dado de alta DENTRO de la ventana no cuenta, porque no tuvo toda la ventana
  * para venderse. Como `producto.created_at` es `defaultNow()` y el POST no lo
- * acepta —igual que `movimiento.fecha`—, todo lo que siembra un test es de hoy
- * y queda siempre dentro de cualquier ventana que incluya hoy, que son las
- * unicas que se pueden mirar.
+ * acepta —igual que `movimiento.fecha`—, todo lo que siembra un test es de hoy y
+ * queda siempre dentro de cualquier ventana que incluya hoy, que son las unicas
+ * que se pueden mirar.
  *
  * O sea que `total.productosSinVentas` es 0 en todos los escenarios posibles de
- * esta capa. El test de «sin ventas» afirma el MECANISMO (que cruza de bloque,
+ * esta capa. El test de «sin ventas» afirma el MECANISMO —que cruza de bloque,
  * que manda `sinVentas=true`, que reconcilia exacto y que cae en el vacio sin
- * alert) y NO pretende que el 0 pruebe la cuenta: con un solo valor alcanzable,
- * la igualdad pasaria por casualidad. Esta anotado en el documento de deuda.
+ * alert— y NO pretende que el 0 pruebe la cuenta: con un solo valor alcanzable,
+ * la igualdad pasaria por casualidad. Esta en el documento de deuda.
+ *
+ * Hubo acá un `escenarioDeDetalle` que envolvia `escenarioDeKpis` y le sumaba
+ * una segunda ubicacion. Se fue cuando quedo claro que los unicos dos tests que
+ * necesitan dos estantes NO reconcilian contra ningun contador del panel, asi
+ * que les alcanza `escenarioDeUbicaciones` con tres llamadas en vez de trece.
  */
-export async function escenarioDeDetalle(api) {
-  const escenario = await escenarioDeKpis(api);
-
-  const deposito = await crearUbicacionViaApi(api, DEPOSITO);
-
-  const ubicaciones = await leerUbicaciones(api);
-  const principal = ubicacionPorNombre(ubicaciones, "Principal");
-
-  const transferencia = await enviarTransferencia(api, {
-    productoId: escenario.yerba.id,
-    ubicacionOrigenId: principal.id,
-    ubicacionDestinoId: deposito.id,
-    cantidad: EN_EL_DEPOSITO,
-  });
-
-  expect(
-    transferencia.status(),
-    `No se pudo repartir el stock entre ubicaciones: ${await transferencia.text()}`,
-  ).toBe(201);
-
-  return {
-    ...escenario,
-    deposito,
-    principal,
-    esperado: {
-      ...escenario.esperado,
-      // `esperado.stock`, `esperado.rotacion` y `esperado.compras` quedan
-      // INTACTOS: una transferencia no crea ni destruye unidades, solo las
-      // mueve de estante. Es la razon de elegirla.
-      deposito: { unidades: EN_EL_DEPOSITO, productos: 1 },
-    },
-  };
-}
 
 /**
  * Un comercio vecino con su propio stock, para las dos pruebas de aislamiento.
@@ -161,4 +106,49 @@ export async function darDeBajaViaApi(api, productoId) {
     respuesta.status(),
     `No se pudo dar de baja el producto ${productoId}: ${await respuesta.text()}`,
   ).toBeLessThan(300);
+}
+
+/**
+ * Lo MINIMO para ejercitar el eje de ubicacion: un producto, dos estantes.
+ *
+ * Existe porque los dos tests de ubicacion no necesitan los numeros del panel
+ * —no reconcilian contra ningun contador—, y arrastrar `escenarioDeKpis` les
+ * costaba 13 llamadas a la API para usar dos. Eran los dos tests mas lentos del
+ * archivo y los dos que se caian en el arranque en frio de la suite, donde el
+ * sembrado compite con el primer login y el primer render.
+ *
+ * El producto queda holgado (umbral 5, saldo 30) y se le mueven 5 al deposito,
+ * asi que en la vista por ubicacion se ve con 5 unidades y estado «Bien» — el
+ * estado de sus 30 TOTALES contra un minimo de 5—. Es el caso que hace visible
+ * por que la columna «Mínimo» desaparece ahi: el umbral es del producto y no
+ * del estante.
+ */
+export async function escenarioDeUbicaciones(api) {
+  const producto = await crearProductoViaApi(api, {
+    nombre: `Yerba ubicaciones ${Date.now() % 100000}`,
+    umbralMinimo: "5",
+    stockActual: "30",
+  });
+
+  const deposito = await crearUbicacionViaApi(api, DEPOSITO);
+  const principal = ubicacionPorNombre(await leerUbicaciones(api), "Principal");
+
+  const transferencia = await enviarTransferencia(api, {
+    productoId: producto.id,
+    ubicacionOrigenId: principal.id,
+    ubicacionDestinoId: deposito.id,
+    cantidad: EN_EL_DEPOSITO,
+  });
+
+  expect(
+    transferencia.status(),
+    `No se pudo repartir el stock entre ubicaciones: ${await transferencia.text()}`,
+  ).toBe(201);
+
+  return {
+    producto,
+    deposito,
+    principal,
+    esperado: { deposito: { unidades: EN_EL_DEPOSITO, productos: 1 } },
+  };
 }
