@@ -1,10 +1,22 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { BASE_URL, RAMA_ESPERADA, crearCorrida } from "./soporte/entorno.js";
+import { ZONA, diaEnArgentina } from "./soporte/kpis.js";
 
 /**
  * Chequeos previos a la corrida de tests.
  *
+ * 0. SOLO SI SE PIDIO: que la zona horaria del proceso efectivamente CRUCE el dia
+ *    respecto de Argentina. Apagado por defecto; con `E2E_VERIFICAR_ZONA` puesta,
+ *    corta la corrida si NO cruza.
+ *
+ *    Por que vive acá y no en un reporter, que es donde estuvo primero: un
+ *    reporter SIEMPRE se puede reemplazar desde la linea de comandos
+ *    —`--reporter=list` pisa los del config— asi que por diseño nunca puede ser
+ *    infalsificable. Y eso ya casi costo un reporte de una verificacion que no
+ *    habia corrido: el instrumento se apagaba solo, en silencio, y la corrida
+ *    terminaba en verde igual. Un `globalSetup` lo invoca Playwright por
+ *    configuracion y ningun flag de `playwright test` lo saca.
  * 1. Que Backend y Frontend esten en `dev` Y AL DIA. No es un detalle formal:
  *    `docker-compose.yml` construye con `context: ../Backend` y `../Frontend`,
  *    o sea que la imagen sale de lo que este checkouteado en la carpeta
@@ -140,6 +152,97 @@ function verificarRamas() {
   }
 }
 
+/**
+ * Si se pidio verificar la independencia de zona horaria, exige que la zona
+ * elegida REALMENTE cruce el dia. Si no cruza, corta la corrida.
+ *
+ * ## El punto: que no se pueda fingir
+ *
+ * Verificar independencia de zona es correr la suite con una zona cuyo dia NO
+ * coincide con el argentino, y ver que nada se rompa. El problema es que si la
+ * zona elegida no cruza el dia a esa hora, la corrida da verde IGUAL y no probo
+ * nada — y el verde es indistinguible del bueno. Por eso acá no se avisa: se
+ * falla. Si pediste verificar y la zona no sirve, la corrida no termina.
+ *
+ * ## LA ZONA QUE SIRVE DEPENDE DE LA HORA
+ *
+ * No hay una zona "correcta" fija, y es la trampa principal:
+ *
+ *   Pacific/Pago_Pago   (UTC-11)  cruza cuando en Argentina son 00:00 a 08:00
+ *   Pacific/Kiritimati  (UTC+14)  cruza de las 07:00 en adelante
+ *
+ * Entre las 07:00 y las 08:00 sirven las dos. Fuera de su franja, cada una da
+ * un falso verde. El mensaje de error calcula cual corresponde al momento del
+ * fallo en vez de listar las dos y dejarte elegir mal de nuevo.
+ *
+ * ## Dos causas, un solo chequeo
+ *
+ * Que el dia no cruce tiene dos explicaciones posibles, y el mensaje distingue
+ * cual es imprimiendo `TZ` tal como llego y la zona EFECTIVA:
+ *
+ *   - la zona elegida no cruza el dia a esta hora, o
+ *   - la `TZ` nunca llego al proceso. Desde Git Bash en Windows un valor CON
+ *     BARRA no llega: MSYS2 lo trata como una ruta y lo transforma. Desde
+ *     PowerShell si llega. Si `TZ` dice una cosa y la efectiva dice otra, el
+ *     problema es la shell y no Node.
+ */
+function verificarZonaHoraria() {
+  if (!process.env.E2E_VERIFICAR_ZONA) return;
+
+  const efectiva = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const pedida = process.env.TZ ?? "(sin definir)";
+
+  const ahora = new Date();
+  const diaDelProceso = ahora.toLocaleDateString("en-CA");
+  const diaArgentino = diaEnArgentina();
+
+  if (diaDelProceso !== diaArgentino) {
+    console.log(
+      `\nZona verificada: TZ=${pedida} (efectiva ${efectiva}).\n` +
+        `  El proceso esta en ${diaDelProceso} y Argentina en ${diaArgentino}: ` +
+        "cruza el dia, asi que esta corrida SI prueba independencia de zona.",
+    );
+    return;
+  }
+
+  // La hora argentina decide cual recomendar. Se lee con `timeZone` explicito y
+  // no con `getHours()`, que daria la hora del proceso — justo la que no sirve.
+  const horaArgentina = Number(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: ZONA,
+      hour: "2-digit",
+      hour12: false,
+    }).format(ahora),
+  );
+
+  const sugerida =
+    horaArgentina < 8 ? "Pacific/Pago_Pago" : "Pacific/Kiritimati";
+  const franja =
+    horaArgentina >= 7 && horaArgentina < 8
+      ? "A esta hora (entre las 07:00 y las 08:00) sirven las dos."
+      : `A esta hora sirve ${sugerida}, y la otra NO.`;
+
+  throw new Error(
+    `Pediste verificar la zona horaria (E2E_VERIFICAR_ZONA), pero la zona de esta ` +
+      "corrida NO CRUZA EL DIA, asi que no prueba independencia de zona.\n" +
+      "Esta corrida habria terminado en verde sin verificar nada, y por eso corta acá.\n\n" +
+      `  TZ pedida:      ${pedida}\n` +
+      `  zona efectiva:  ${efectiva}\n` +
+      `  dia del proceso: ${diaDelProceso}\n` +
+      `  dia en Argentina: ${diaArgentino}   (son las ${horaArgentina} h allá)\n\n` +
+      (pedida !== "(sin definir)" && !efectiva.includes(pedida.split("/").pop())
+        ? "OJO: `TZ` NO LLEGO AL PROCESO —la pedida y la efectiva no coinciden—. " +
+          "Desde Git Bash en Windows un valor con barra se transforma (MSYS2 lo " +
+          "trata como ruta). Corré esto desde PowerShell.\n\n"
+        : "") +
+      `Usá una zona que cruce el dia A ESTA HORA. ${franja}\n` +
+      "  Pacific/Pago_Pago   (UTC-11)  cruza de 00:00 a 08:00 de Argentina\n" +
+      "  Pacific/Kiritimati  (UTC+14)  cruza de las 07:00 en adelante\n\n" +
+      "Desde PowerShell:\n" +
+      `  $env:E2E_VERIFICAR_ZONA="1"; $env:TZ="${sugerida}"; npx playwright test`,
+  );
+}
+
 async function esperarAlStack() {
   const limite = Date.now() + 60_000;
   let ultimoFallo = "sin respuesta";
@@ -171,6 +274,11 @@ async function esperarAlStack() {
 }
 
 export default async function globalSetup() {
+  // Primero, y a proposito: es el chequeo mas barato y el que invalida la corrida
+  // entera. Fallar acá es fallar antes de levantar el stack y antes de tocar la
+  // base.
+  verificarZonaHoraria();
+
   console.log("\nEstado de los repos:");
   verificarRamas();
 
