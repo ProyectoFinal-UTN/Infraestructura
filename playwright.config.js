@@ -43,7 +43,23 @@ export default defineConfig({
   // se corre contra una base local.
   workers: 2,
 
-  reporter: [["list"], ["html", { open: "never" }]],
+  reporter: [
+    ["list"],
+    ["html", { open: "never" }],
+    // Apagado por defecto: sin la variable, el `reporter` queda identico al de
+    // antes y ninguna corrida de CI cambia. Encendido, imprime en que zona esta
+    // EL PROCESO QUE CORRE LOS SPECS y si su dia difiere del argentino, que es
+    // la unica de las tres zonas del sistema que puede meter un off-by-one en lo
+    // esperado. Ver tests/soporte/reporterDeZona.js.
+    // `?? ""` y la lista de apagados a mano: con un `if` de truthiness,
+    // `E2E_REPORTAR_ZONA=0` lo ENCENDERIA, porque "0" es un string no vacio. Y
+    // la doc dice "sin la variable", asi que 0 y false tienen que apagarlo.
+    ...(["", "0", "false", "no"].includes(
+      (process.env.E2E_REPORTAR_ZONA ?? "").toLowerCase(),
+    )
+      ? []
+      : [["./tests/soporte/reporterDeZona.js"]]),
+  ],
 
   // La red hasta Neon y el refetch completo del listado tras cada operacion
   // hacen que los defaults de Playwright queden cortos en la primera corrida.
@@ -56,6 +72,25 @@ export default defineConfig({
     screenshot: "only-on-failure",
     video: "off",
     locale: "es-AR",
+    // Fijada, y no heredada del reloj de la maquina, porque hay filtros por dia
+    // que SE RESUELVEN EN EL NAVEGADOR. Un `<input type="date">` entrega
+    // "AAAA-MM-DD" y el Frontend lo convierte al primer/ultimo instante de ese
+    // dia en hora local (`inicioDelDia`/`finDelDia` en
+    // Frontend/src/services/movimientos.js) antes de mandarlo; el backend solo
+    // compara contra el instante que recibe. O sea que la zona que decide que
+    // cae adentro del filtro es la del browser, no la del contenedor ni la de
+    // Node: una compra de las 22 h en Argentina ya es del dia siguiente en UTC,
+    // y el historial de HU-21 la dejaria afuera por un dia.
+    //
+    // Hasta ahora la suite pasaba por casualidad, porque la maquina de
+    // desarrollo ya esta en esta zona. Dicho aca, deja de depender de eso.
+    //
+    // OJO: esto fija la zona del NAVEGADOR. El proceso de Node que corre los
+    // tests sigue en la del sistema, asi que un dia calculado con `new Date()`
+    // en el spec puede no ser el que ve la pantalla. Cuando un test necesita
+    // "que dia es esto para el navegador", lo pregunta con `page.evaluate`
+    // (ver `diaDe` en tests/e2e/soporte/historialCompras.js).
+    timezoneId: "America/Argentina/Buenos_Aires",
   },
 
   projects: [
