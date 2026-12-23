@@ -536,9 +536,12 @@ test.describe("HU-32 — Control de acceso por rol", () => {
      * tres altas por API y seis navegaciones, que no entraba en el timeout.
      * Partirlo es mejor que estirarlo — asi cada caso corre en paralelo y la
      * falla dice cual rol quedo afuera, en vez de dejarlo dentro de un step.
+     *
+     * HU-34 sumo `/movimientos/varios`, con el mismo permiso que el movimiento
+     * suelto (`movimiento:create`): los tres roles tienen que poder entrar.
      */
     for (const rol of ROLES) {
-      test(`el ${rol} entra a /transferencias y a /movimientos/nuevo`, async ({
+      test(`el ${rol} entra a /transferencias, /movimientos/nuevo y /movimientos/varios`, async ({
         page,
         api,
         playwright,
@@ -557,7 +560,11 @@ test.describe("HU-32 — Control de acceso por rol", () => {
         try {
           const accesos = new Accesos(pagina);
 
-          for (const ruta of ["/transferencias", "/movimientos/nuevo"]) {
+          for (const ruta of [
+            "/transferencias",
+            "/movimientos/nuevo",
+            "/movimientos/varios",
+          ]) {
             await pagina.goto(ruta);
 
             // El `<h1>` de cada pantalla es la prueba de que la guarda dejo

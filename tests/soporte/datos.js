@@ -176,6 +176,38 @@ export function enviarTransferencia(api, datos) {
   return api.post("/api/transferencias", { data: datos });
 }
 
+/**
+ * Postea una operacion de varios productos y devuelve la respuesta cruda
+ * (HU-34).
+ *
+ * Gemelo de `enviarMovimiento` y `enviarTransferencia`, por el mismo motivo: es
+ * para los tests en los que el codigo de estado *es* lo que se prueba —el 409
+ * con su `renglon`, las operaciones simultaneas que no pueden terminar en 500—.
+ *
+ * `datos` es el body tal cual: `{ tipo, proveedorId?, renglones }`, con cada
+ * renglon `{ productoId, cantidad, ubicacionId? }`. Las cantidades van en
+ * positivo y como numero JSON; el signo lo pone el backend segun el tipo.
+ */
+export function enviarOperacion(api, datos) {
+  return api.post("/api/movimientos/operaciones", { data: datos });
+}
+
+/**
+ * Registra una operacion de varios productos como andamiaje: exige el 201 y
+ * devuelve el cuerpo (`{ renglones: [{ movimiento, stock }] }`, en el orden en
+ * que se mandaron).
+ */
+export async function registrarOperacionViaApi(api, datos) {
+  const respuesta = await enviarOperacion(api, datos);
+
+  expect(
+    respuesta.status(),
+    `No se pudo registrar la operación: ${await respuesta.text()}`,
+  ).toBe(201);
+
+  return respuesta.json();
+}
+
 /** Registra un movimiento como andamiaje: exige el 201 y devuelve el cuerpo. */
 export async function registrarMovimientoViaApi(api, datos) {
   const respuesta = await enviarMovimiento(api, datos);

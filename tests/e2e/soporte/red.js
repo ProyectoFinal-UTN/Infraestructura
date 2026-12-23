@@ -49,6 +49,15 @@ export function contarPosteosDeTransferencia(page) {
 }
 
 /**
+ * Los POST a `/api/movimientos/operaciones` (HU-34). Sirve para el doble clic:
+ * el endpoint no es idempotente, asi que dos envios serian la venta registrada
+ * dos veces.
+ */
+export function contarPosteosDeOperacion(page) {
+  return contarPosteos(page, "/api/movimientos/operaciones");
+}
+
+/**
  * Los GET a `/api/asistente/recomendaciones` (HU-27).
  *
  * Sirve para las dos preguntas que la pantalla no puede responder sola:
